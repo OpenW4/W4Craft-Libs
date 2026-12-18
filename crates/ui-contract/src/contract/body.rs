@@ -8,8 +8,8 @@ use crate::runtime::memory::SaveKey;
 use crate::runtime::motion::Presence;
 use crate::runtime::overlay::CloseReason;
 use crate::runtime::windows::ResizeEdge;
-use craft_behavior::ScrollPos;
-use egui::{Rect, Ui, Vec2};
+use craft_behavior::{ScrollPos, WheelRoom, WheelTaker};
+use egui::{Id, Rect, Ui, Vec2};
 use std::sync::Arc;
 
 mod hooks;
@@ -20,6 +20,7 @@ mod placement;
 mod presses;
 mod regions;
 mod reorder;
+
 pub(crate) mod scroll;
 mod size;
 pub(crate) use size::EnvFacts;
@@ -152,6 +153,8 @@ pub(super) struct BodyHooks<'b> {
     end_fit: Option<f32>,
     end_unfit: Option<f32>,
     extent: Option<Vec2>,
+    /// Where the keyed children started in this run, when it laid the scrolled content out; recorded with `extent`.
+    child_starts: Option<scroll::ChildStarts>,
     /// The content extent a measuring run found that leaves another view than the one the run laid the content out
     /// for: the run lays it out again at that view.
     view_moves: Option<(f32, f32)>,
@@ -160,6 +163,8 @@ pub(super) struct BodyHooks<'b> {
     /// width, where content whose height follows its width (wrapped text) may fit without the bar.
     lane_overflows: Option<(f32, f32)>,
     view: Option<Rect>,
+    /// The scroll taker and reset room from the parts step, registered after sensing settles the clip.
+    scroll_wheel: Option<(WheelTaker<Id>, WheelRoom)>,
     save: Option<SaveKey>,
     layer: bool,
     /// How open the body is: 0 to 1, animating when the container's `Collapse` does.
@@ -287,9 +292,11 @@ impl<'b> BodyHooks<'b> {
             end_fit: None,
             end_unfit: None,
             extent: None,
+            child_starts: None,
             view_moves: None,
             lane_overflows: None,
             view: None,
+            scroll_wheel: None,
             save: None,
             layer: false,
             presence: Presence { t: 1.0, visible: true, exiting: false },
